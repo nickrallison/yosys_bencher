@@ -20,7 +20,7 @@ pub struct TimingConfig {
 }
 
 impl TimingConfig {
-    pub fn new(custom_commands: Vec<String>) -> Self {
+    pub const fn new(custom_commands: Vec<String>) -> Self {
         Self { custom_commands }
     }
 }
@@ -52,7 +52,7 @@ pub struct SynthConfig {
 }
 
 impl SynthConfig {
-    pub fn new(cell_lib: CellLibrary, custom_commands: Vec<String>) -> Self {
+    pub const fn new(cell_lib: CellLibrary, custom_commands: Vec<String>) -> Self {
         Self {
             cell_lib,
             custom_commands,

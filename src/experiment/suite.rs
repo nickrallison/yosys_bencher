@@ -12,7 +12,7 @@ pub struct Version {
 }
 
 impl Version {
-    pub fn new(major: u32, minor: u32) -> Self {
+    pub const fn new(major: u32, minor: u32) -> Self {
         Self { major, minor }
     }
 }

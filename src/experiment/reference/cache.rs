@@ -26,7 +26,7 @@ impl<K: Eq + Hash, M: Clone> ReferenceCache<K, M> {
         }
     }
 
-    pub fn identity(&self) -> &ExecutableId {
+    pub const fn identity(&self) -> &ExecutableId {
         &self.metadata.executable
     }
 
