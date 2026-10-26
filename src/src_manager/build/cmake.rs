@@ -72,7 +72,7 @@ impl CcacheCMakeBuilder {
         self
     }
 
-    pub fn with_suppressed_stdout(mut self) -> Self {
+    pub const fn with_suppressed_stdout(mut self) -> Self {
         self.suppress_stdout = true;
         self
     }
