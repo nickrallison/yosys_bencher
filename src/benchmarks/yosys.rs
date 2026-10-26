@@ -24,6 +24,7 @@ pub fn measure<M>(
     Ok(YosysBenchmarkOutput::new(run.process.elapsed, measurements).with_perf(run.process.perf))
 }
 
+/// Job construction and parsing must depend only on the supplied data and configuration.
 pub trait YosysProcedure {
     type Config: BenchmarkIn;
     type Measurements: BenchmarkOut;
@@ -42,7 +43,7 @@ pub struct YosysBenchmark<P: YosysProcedure> {
 }
 
 impl<P: YosysProcedure> YosysBenchmark<P> {
-    pub fn new(procedure: P) -> Self {
+    pub const fn new(procedure: P) -> Self {
         Self { procedure }
     }
 }
@@ -81,7 +82,7 @@ pub struct YosysBenchmarkInput<C = ()> {
 }
 
 impl<C> YosysBenchmarkInput<C> {
-    pub fn new(design: design::Design, config: C) -> Self {
+    pub const fn new(design: design::Design, config: C) -> Self {
         Self { design, config }
     }
 }
@@ -103,7 +104,7 @@ pub struct YosysBenchmarkOutput<M = ()> {
 }
 
 impl<M> YosysBenchmarkOutput<M> {
-    pub fn new(runtime: Duration, measurements: M) -> Self {
+    pub const fn new(runtime: Duration, measurements: M) -> Self {
         Self {
             runtime,
             measurements,
@@ -116,7 +117,7 @@ impl<M> YosysBenchmarkOutput<M> {
         self
     }
 
-    fn runtime_descriptor() -> MetricDescriptor {
+    const fn runtime_descriptor() -> MetricDescriptor {
         MetricDescriptor::new(
             "runtime",
             "Time to run the Yosys script",

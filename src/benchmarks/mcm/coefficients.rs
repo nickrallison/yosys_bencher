@@ -14,14 +14,14 @@ pub enum CoefficientSets {
 }
 
 impl CoefficientSets {
-    pub fn len(&self) -> usize {
+    pub const fn len(&self) -> usize {
         match self {
             Self::Explicit(values) => values.len(),
             Self::Generated(generator) => generator.count,
         }
     }
 
-    pub fn is_empty(&self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.len() == 0
     }
 

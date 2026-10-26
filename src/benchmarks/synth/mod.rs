@@ -20,7 +20,7 @@ pub struct TimingConfig {
 }
 
 impl TimingConfig {
-    pub fn new(custom_commands: Vec<String>) -> Self {
+    pub const fn new(custom_commands: Vec<String>) -> Self {
         Self { custom_commands }
     }
 }
@@ -52,7 +52,7 @@ pub struct SynthConfig {
 }
 
 impl SynthConfig {
-    pub fn new(cell_lib: CellLibrary, custom_commands: Vec<String>) -> Self {
+    pub const fn new(cell_lib: CellLibrary, custom_commands: Vec<String>) -> Self {
         Self {
             cell_lib,
             custom_commands,
@@ -201,6 +201,7 @@ impl SynthSuite {
 
 impl Suite for SynthSuite {
     type Tool = Yosys;
+    type DefinitionData = ();
     type Session = ();
     type Procedure = YosysBenchmark<SynthProcedure>;
 
@@ -210,7 +211,7 @@ impl Suite for SynthSuite {
     fn procedure(&self) -> &Self::Procedure {
         &self.procedure
     }
-    fn inputs(&self, _session: &()) -> Result<Vec<SynthInput>> {
+    fn inputs(&self, _data: &()) -> Result<Vec<SynthInput>> {
         Ok(self
             .designs
             .iter()
@@ -224,8 +225,8 @@ impl Suite for SynthSuite {
             })
             .collect())
     }
-    fn begin(&self) -> Result<()> {
-        Ok(())
+    fn begin(&self) -> Result<((), ())> {
+        Ok(((), ()))
     }
     fn tools(&self, tool: &Yosys, _session: &()) -> Result<Yosys> {
         Ok(tool.clone())

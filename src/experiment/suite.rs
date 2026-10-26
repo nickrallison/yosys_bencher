@@ -12,7 +12,7 @@ pub struct Version {
 }
 
 impl Version {
-    pub fn new(major: u32, minor: u32) -> Self {
+    pub const fn new(major: u32, minor: u32) -> Self {
         Self { major, minor }
     }
 }
@@ -32,16 +32,18 @@ pub enum CmpSuite {
 
 pub trait Suite {
     type Tool;
+    type DefinitionData;
     type Session;
     type Procedure: Procedure;
 
     fn name(&self) -> &str;
     fn procedure(&self) -> &Self::Procedure;
+    /// Deterministic construction from definition data; no I/O or shared-state mutation.
     fn inputs(
         &self,
-        session: &Self::Session,
+        data: &Self::DefinitionData,
     ) -> Result<Vec<<Self::Procedure as Procedure>::Input>, ExperimentError>;
-    fn begin(&self) -> Result<Self::Session, ExperimentError>;
+    fn begin(&self) -> Result<(Self::DefinitionData, Self::Session), ExperimentError>;
     fn tools(
         &self,
         tool: &Self::Tool,
@@ -50,11 +52,11 @@ pub trait Suite {
 
     fn definition(
         &self,
-        session: &Self::Session,
+        data: &Self::DefinitionData,
     ) -> Result<SuiteDefinition<<Self::Procedure as Procedure>::Input>, ExperimentError> {
         SuiteDefinition::new(
             ProcedureId::new(self.procedure().name(), Version::default()),
-            self.inputs(session)?,
+            self.inputs(data)?,
         )
     }
 }

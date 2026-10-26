@@ -27,7 +27,7 @@ impl Display for CommitId {
 }
 
 impl CommitId {
-    pub fn new(id: String) -> Self {
+    pub const fn new(id: String) -> Self {
         Self { id }
     }
 }
@@ -41,7 +41,7 @@ pub struct BranchHistory {
 }
 
 impl BranchHistory {
-    pub fn new(repository: PathBuf, branch: String) -> Self {
+    pub const fn new(repository: PathBuf, branch: String) -> Self {
         Self { repository, branch }
     }
 }

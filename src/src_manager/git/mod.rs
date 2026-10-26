@@ -40,7 +40,7 @@ impl GitManager {
         self
     }
 
-    pub fn active_commit(&self) -> Option<&CommitId> {
+    pub const fn active_commit(&self) -> Option<&CommitId> {
         self.active_commit.as_ref()
     }
 

@@ -85,7 +85,7 @@ impl RunContext {
         ArtifactWriter::new(self.workspace.clone())
     }
 
-    pub fn with_sample_index(mut self, sample_index: u32) -> Self {
+    pub const fn with_sample_index(mut self, sample_index: u32) -> Self {
         self.sample_index = sample_index;
         self
     }
@@ -133,7 +133,7 @@ pub struct ArtifactPolicy {
 }
 
 impl ArtifactPolicy {
-    pub fn new(logs: bool, scripts: bool, netlists: bool) -> Self {
+    pub const fn new(logs: bool, scripts: bool, netlists: bool) -> Self {
         Self {
             logs,
             scripts,

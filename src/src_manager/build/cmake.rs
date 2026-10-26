@@ -19,7 +19,7 @@ pub struct CcacheStats {
 }
 
 impl CcacheStats {
-    pub fn new(direct_hits: u64, preprocessed_hits: u64, misses: u64) -> Self {
+    pub const fn new(direct_hits: u64, preprocessed_hits: u64, misses: u64) -> Self {
         Self {
             direct_hits,
             preprocessed_hits,
@@ -27,7 +27,7 @@ impl CcacheStats {
         }
     }
 
-    pub fn hits(self) -> u64 {
+    pub const fn hits(self) -> u64 {
         self.direct_hits + self.preprocessed_hits
     }
 }
@@ -57,7 +57,7 @@ impl CcacheCMakeBuilder {
         }
     }
 
-    pub fn with_jobs(mut self, jobs: NonZeroUsize) -> Self {
+    pub const fn with_jobs(mut self, jobs: NonZeroUsize) -> Self {
         self.jobs = Some(jobs);
         self
     }
@@ -72,7 +72,7 @@ impl CcacheCMakeBuilder {
         self
     }
 
-    pub fn with_suppressed_stdout(mut self) -> Self {
+    pub const fn with_suppressed_stdout(mut self) -> Self {
         self.suppress_stdout = true;
         self
     }

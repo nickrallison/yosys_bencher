@@ -56,6 +56,7 @@ struct GeneratedSuite {
 
 impl Suite for GeneratedSuite {
     type Tool = ();
+    type DefinitionData = i64;
     type Session = ();
     type Procedure = TestProcedure;
 
@@ -67,12 +68,12 @@ impl Suite for GeneratedSuite {
         &self.procedure
     }
 
-    fn inputs(&self, _session: &Self::Session) -> Result<Vec<Input>, ExperimentError> {
-        Ok(vec![Input(vec![self.coefficient.get()])])
+    fn inputs(&self, coefficient: &i64) -> Result<Vec<Input>, ExperimentError> {
+        Ok(vec![Input(vec![*coefficient])])
     }
 
-    fn begin(&self) -> Result<(), ExperimentError> {
-        Ok(())
+    fn begin(&self) -> Result<(i64, ()), ExperimentError> {
+        Ok((self.coefficient.get(), ()))
     }
 
     fn tools(&self, _tool: &(), _session: &()) -> Result<Tools, ExperimentError> {
@@ -170,9 +171,11 @@ fn each_invocation_uses_current_generation_and_records_actual_inputs() {
         coefficient: Cell::new(7),
         procedure: TestProcedure,
     };
-    let first = suite.definition(&()).unwrap();
+    let (data, _) = suite.begin().unwrap();
+    let first = suite.definition(&data).unwrap();
     suite.coefficient.set(11);
-    let second = suite.definition(&()).unwrap();
+    assert_eq!(suite.definition(&data).unwrap().inputs(), first.inputs());
+    let second = suite.definition(&suite.begin().unwrap().0).unwrap();
 
     assert_eq!(first.inputs(), &[Input(vec![7])]);
     assert_eq!(second.inputs(), &[Input(vec![11])]);
@@ -197,7 +200,7 @@ fn equal_inputs_can_have_different_outputs_and_outcomes() {
     let third = suite.procedure().run(&input, &tools, &mut context).unwrap();
 
     assert_ne!(first.runtime(), third.runtime());
-    assert_eq!(suite.definition(&()).unwrap().inputs(), &[input]);
+    assert_eq!(suite.definition(&7).unwrap().inputs(), &[input]);
 }
 
 struct InspectYosys;
@@ -309,6 +312,7 @@ struct InvocationSuite {
 
 impl Suite for InvocationSuite {
     type Tool = ();
+    type DefinitionData = i64;
     type Session = std::rc::Rc<Cell<u32>>;
     type Procedure = InvocationProcedure;
     fn name(&self) -> &str {
@@ -317,14 +321,12 @@ impl Suite for InvocationSuite {
     fn procedure(&self) -> &InvocationProcedure {
         &self.procedure
     }
-    fn inputs(&self, _session: &Self::Session) -> Result<Vec<Input>, ExperimentError> {
-        Ok((self.generated.get()..self.generated.get() + 3)
-            .map(|v| Input(vec![v]))
-            .collect())
+    fn inputs(&self, first: &i64) -> Result<Vec<Input>, ExperimentError> {
+        Ok((*first..*first + 3).map(|v| Input(vec![v])).collect())
     }
-    fn begin(&self) -> Result<Self::Session, ExperimentError> {
+    fn begin(&self) -> Result<(i64, Self::Session), ExperimentError> {
         self.sessions.set(self.sessions.get() + 1);
-        Ok(std::rc::Rc::new(Cell::new(0)))
+        Ok((self.generated.get(), std::rc::Rc::new(Cell::new(0))))
     }
     fn tools(&self, _tool: &(), session: &Self::Session) -> Result<Self::Session, ExperimentError> {
         Ok(std::rc::Rc::clone(session))

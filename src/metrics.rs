@@ -11,7 +11,7 @@ pub enum MetricValue {
 }
 
 impl MetricValue {
-    pub fn kind(&self) -> Option<MetricType> {
+    pub const fn kind(&self) -> Option<MetricType> {
         match self {
             Self::Int(_) => Some(MetricType::Int),
             Self::UInt(_) => Some(MetricType::UInt),
@@ -50,7 +50,7 @@ pub enum MetricDescriptor {
 }
 
 impl MetricDescriptor {
-    pub fn name(&self) -> &'static str {
+    pub const fn name(&self) -> &'static str {
         match self {
             Self::Value { name, .. } | Self::Group { name, .. } | Self::Samples { name, .. } => {
                 name
@@ -74,7 +74,7 @@ impl MetricDescriptor {
         }
     }
 
-    pub fn new(
+    pub const fn new(
         name: &'static str,
         desc: &'static str,
         kind: MetricType,
@@ -90,11 +90,11 @@ impl MetricDescriptor {
         }
     }
 
-    pub fn group(name: &'static str, children: Vec<Self>) -> Self {
+    pub const fn group(name: &'static str, children: Vec<Self>) -> Self {
         Self::Group { name, children }
     }
 
-    pub fn samples(name: &'static str, children: Vec<Self>) -> Self {
+    pub const fn samples(name: &'static str, children: Vec<Self>) -> Self {
         Self::Samples { name, children }
     }
 }

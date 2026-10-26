@@ -55,7 +55,7 @@ impl<K: Eq + Hash, M: Clone> ReferenceSession<K, M> {
     pub fn new(tool: &ExternalTool) -> Result<Self> {
         let tool = tool.resolved()?;
         let metadata = ReferenceMetadata {
-            executable: tool.identity()?,
+            executable: tool.read_identity()?,
             os: std::env::consts::OS.into(),
             arch: std::env::consts::ARCH.into(),
         };
@@ -73,8 +73,8 @@ impl<K: Eq + Hash, M: Clone> ReferenceSession<K, M> {
         self.cache.borrow().identity().clone()
     }
 
-    pub fn validate_identity(&self, identity: &ExecutableId) -> Result<()> {
-        let current = self.tool.identity()?;
+    pub fn verify_executable_identity(&self, identity: &ExecutableId) -> Result<()> {
+        let current = self.tool.read_identity()?;
         self.cache.borrow().validate_identity(identity, &current)
     }
 
@@ -85,7 +85,7 @@ impl<K: Eq + Hash, M: Clone> ReferenceSession<K, M> {
         context: &mut RunContext,
         run: impl FnOnce(&ExternalTool, &mut RunContext) -> Result<(M, Option<PerfMeasurements>)>,
     ) -> Result<Reference<M>> {
-        self.validate_identity(identity)?;
+        self.verify_executable_identity(identity)?;
         let key = (key, *context.sample_index());
         if let Some(reference) = self.cache.borrow().get(&key) {
             return Ok(reference.clone());

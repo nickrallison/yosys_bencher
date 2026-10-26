@@ -55,7 +55,7 @@ pub struct ExperimentResults<BMI, BMO> {
 }
 
 impl<BMI, BMO> ExperimentResults<BMI, BMO> {
-    pub fn new(suites: HashMap<CommitId, SuiteResults<BMI, BMO>>) -> Self {
+    pub const fn new(suites: HashMap<CommitId, SuiteResults<BMI, BMO>>) -> Self {
         Self { suites }
     }
 }
@@ -75,7 +75,7 @@ impl<BMI, BMO> SuiteResults<BMI, BMO> {
         self.procedure.version()
     }
 
-    pub fn new(procedure: ProcedureId, benchmarks: Vec<BenchmarkResults<BMI, BMO>>) -> Self {
+    pub const fn new(procedure: ProcedureId, benchmarks: Vec<BenchmarkResults<BMI, BMO>>) -> Self {
         Self {
             procedure,
             benchmarks,
@@ -94,7 +94,7 @@ pub struct BenchmarkResults<BMI, BMO> {
 }
 
 impl<BMI, BMO> BenchmarkResults<BMI, BMO> {
-    pub fn new(input: BMI) -> Self {
+    pub const fn new(input: BMI) -> Self {
         Self {
             input,
             attempts: Vec::new(),

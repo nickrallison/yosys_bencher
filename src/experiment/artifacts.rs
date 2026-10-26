@@ -10,7 +10,7 @@ pub(crate) struct ArtifactWriter {
 }
 
 impl ArtifactWriter {
-    pub fn new(root: PathBuf) -> Self {
+    pub const fn new(root: PathBuf) -> Self {
         Self { root }
     }
 

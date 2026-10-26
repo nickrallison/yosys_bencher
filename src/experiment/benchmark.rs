@@ -42,6 +42,7 @@ pub trait BenchmarkIn: Clone + Eq + Hash + Serialize + DeserializeOwned {}
 
 impl BenchmarkIn for () {}
 
+/// Metric schemas and accessors must be deterministic and free of external effects.
 #[contract_trait]
 pub trait BenchmarkOut: Clone + Serialize + DeserializeOwned {
     fn list_metrics() -> Vec<MetricDescriptor>;

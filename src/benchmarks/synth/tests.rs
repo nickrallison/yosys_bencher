@@ -2,6 +2,32 @@ use super::*;
 use crate::experiment::{ArtifactPolicy, Procedure, RunContext};
 
 #[test]
+fn comparison_planning_is_repeatable_without_tools_or_workspaces() {
+    let design = design::Design {
+        files: vec![SourceFile::new("top.v", "module top; endmodule")],
+        ..design::Design::default()
+    };
+    let config = SynthConfig::new(CellLibrary::new("library(test) {}"), Vec::new());
+    let plan = || {
+        comparison::ComparisonPlan::new(&design, &config, |job| {
+            job.stage_with_statistics("opt", vec!["opt".into()])
+        })
+        .unwrap()
+    };
+    let first = plan();
+    assert_eq!(first, plan());
+    assert!(!first.baseline().script().contains("opt-stat"));
+    assert!(first.optimized().script().contains("opt-stat"));
+    assert!(*first.optimized().timings());
+    assert!(
+        comparison::ComparisonPlan::new(&design, &config, |job| {
+            job.stage("stat", vec!["stat".into()])
+        })
+        .is_err()
+    );
+}
+
+#[test]
 fn comparison_combines_multiple_passes_without_an_external_reference() {
     use crate::experiment::BenchmarkOut;
     use std::fs;
@@ -17,18 +43,22 @@ fn comparison_combines_multiple_passes_without_an_external_reference() {
         )],
         ..design::Design::default()
     };
-    let result = comparison::compare(
-        &Yosys::new(executable),
+    let plan = comparison::ComparisonPlan::new(
         &design,
         &SynthConfig::new(
             CellLibrary::from_path(crate::test_support::file("MCM_LIBERTY")).unwrap(),
             Vec::new(),
         ),
-        &mut context,
         |job| {
             job.stage_with_statistics("opt", vec!["opt".into()])?;
             job.stage_with_statistics("clean", vec!["clean".into()])
         },
+    )
+    .unwrap();
+    let result = comparison::compare(
+        &Yosys::new(executable),
+        plan,
+        &mut context,
         |run| {
             for stage in ["opt-stat", "clean-stat"] {
                 assert_eq!(run.statistics(stage)?.cell_count.get("$add"), Some(&1));

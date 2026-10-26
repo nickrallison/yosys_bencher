@@ -74,7 +74,7 @@ impl McmTest {
         let mut context = RunContext::new(workspace.path().into(), policy)
             .with_sample_index(sample_index)
             .with_executor(self.processes.clone());
-        let input = self.suite.inputs(session)?.remove(0);
+        let input = self.suite.inputs(&session.identity())?.remove(0);
         let output = McmProcedure.run(
             &input,
             &self.suite.tools(&self.yosys, session)?,
@@ -89,9 +89,28 @@ fn no_artifacts() -> ArtifactPolicy {
 }
 
 #[test]
+fn definitions_use_the_identity_snapshot_without_accessing_the_paper_tool() {
+    let mut suite = McmSuite::new(
+        CoefficientSets::Explicit(vec![vec![3, -11]]),
+        CellLibrary::new("library(test) {}"),
+        PaperTool {
+            executable: "unused".into(),
+        },
+    );
+    let identity = PaperToolId::from_bytes(b"paper snapshot");
+    let first = suite.definition(&identity).unwrap();
+    suite.paper.executable = "another unused path".into();
+    assert_eq!(
+        first.inputs(),
+        suite.definition(&identity).unwrap().inputs()
+    );
+    assert_eq!(first.inputs()[0].paper_identity, identity);
+}
+
+#[test]
 fn comparison_preserves_observations_and_reuses_references_only_within_session() {
     let test = McmTest::new();
-    let session = test.suite.begin().unwrap();
+    let (_, session) = test.suite.begin().unwrap();
     let (first, workspace) = test.run(&session, no_artifacts()).unwrap();
     assert!(
         first
@@ -142,7 +161,7 @@ fn comparison_preserves_observations_and_reuses_references_only_within_session()
             .count(),
         1
     );
-    let fresh_session = test.suite.begin().unwrap();
+    let (_, fresh_session) = test.suite.begin().unwrap();
     let (fresh, _) = test.run(&fresh_session, no_artifacts()).unwrap();
     assert_eq!(fresh.reference.id, 0);
     assert_eq!(
@@ -242,7 +261,7 @@ fn reference_key_includes_coefficients_width_seed_and_sample_index() {
     let paper = test.root.path().join("paper");
     fs::copy(&test.suite.paper.executable, &paper).unwrap();
     test.suite.paper.executable = paper;
-    let session = test.suite.begin().unwrap();
+    let (identity, session) = test.suite.begin().unwrap();
     let (first, _) = test.run(&session, no_artifacts()).unwrap();
     test.suite.coefficient_sets = CoefficientSets::Explicit(vec![vec![-11, 3]]);
     let (reordered, _) = test.run(&session, no_artifacts()).unwrap();
@@ -253,10 +272,10 @@ fn reference_key_includes_coefficients_width_seed_and_sample_index() {
     test.suite.input_width = 16;
     let (width, _) = test.run(&session, no_artifacts()).unwrap();
     assert_ne!(width.reference.id, seed.reference.id);
-    let input = test.suite.inputs(&session).unwrap().remove(0);
+    let input = test.suite.inputs(&identity).unwrap().remove(0);
     let (sample, _) = test.run_sample(&session, no_artifacts(), 1).unwrap();
     assert_ne!(sample.reference.id, width.reference.id);
-    assert_eq!(test.suite.inputs(&session).unwrap()[0], input);
+    assert_eq!(test.suite.inputs(&identity).unwrap()[0], input);
     let (cached, _) = test.run_sample(&session, no_artifacts(), 1).unwrap();
     assert_eq!(cached.reference.id, sample.reference.id);
     use std::io::Write;
@@ -275,7 +294,7 @@ fn reference_key_includes_coefficients_width_seed_and_sample_index() {
 #[test]
 fn retention_and_diagnostics_do_not_add_measurements() {
     let test = McmTest::new();
-    let session = test.suite.begin().unwrap();
+    let (_, session) = test.suite.begin().unwrap();
     let (_, logs) = test
         .run(&session, ArtifactPolicy::new(true, false, false))
         .unwrap();
@@ -344,8 +363,8 @@ fn retention_and_diagnostics_do_not_add_measurements() {
 #[test]
 fn diagnostic_failures_preserve_successful_measurements() {
     let test = McmTest::new();
-    let session = test.suite.begin().unwrap();
-    let input = test.suite.inputs(&session).unwrap().remove(0);
+    let (identity, session) = test.suite.begin().unwrap();
+    let input = test.suite.inputs(&identity).unwrap().remove(0);
     let tools = test.suite.tools(&test.yosys, &session).unwrap();
     let workspace = tempfile::tempdir().unwrap();
     fs::write(workspace.path().join("netlists"), "blocked").unwrap();
@@ -367,8 +386,8 @@ fn diagnostic_failures_preserve_successful_measurements() {
 #[test]
 fn failed_and_unsupported_processes_preserve_diagnostics_and_clean_scratch() {
     let test = McmTest::new();
-    let session = test.suite.begin().unwrap();
-    let mut input = test.suite.inputs(&session).unwrap().remove(0);
+    let (identity, session) = test.suite.begin().unwrap();
+    let mut input = test.suite.inputs(&identity).unwrap().remove(0);
     let tools = test.suite.tools(&test.yosys, &session).unwrap();
     for (command, unsupported) in [
         ("select -assert-count 0 *", false),
@@ -473,9 +492,9 @@ fn paper_parser_requires_complete_statistics() {
 #[test]
 fn real_comparison_and_signed_arithmetic() {
     let test = McmTest::new();
-    let session = test.suite.begin().unwrap();
+    let (identity, session) = test.suite.begin().unwrap();
     let tools = test.suite.tools(&test.yosys, &session).unwrap();
-    let mut input = test.suite.inputs(&session).unwrap().remove(0);
+    let mut input = test.suite.inputs(&identity).unwrap().remove(0);
     let workspace = tempfile::tempdir().unwrap();
     let mut context = RunContext::new(
         workspace.path().into(),

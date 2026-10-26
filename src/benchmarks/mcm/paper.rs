@@ -26,8 +26,8 @@ impl PaperSession {
         self.0.identity()
     }
 
-    pub(super) fn validate_identity(&self, identity: &PaperToolId) -> Result<()> {
-        self.0.validate_identity(identity)
+    pub(super) fn verify_executable_identity(&self, identity: &PaperToolId) -> Result<()> {
+        self.0.verify_executable_identity(identity)
     }
 
     pub(super) fn reference(

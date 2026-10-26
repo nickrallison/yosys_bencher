@@ -6,7 +6,7 @@ use crate::{
     benchmarks::yosys::{YosysBenchmarkOutput, measure},
     experiment::{BenchmarkOut, ExperimentError, RunContext},
     metrics::{MetricDescriptor, MetricType, MetricValue},
-    tools::yosys::{Yosys, YosysJob, YosysRun, YosysRunner, design::Design},
+    tools::yosys::{Yosys, YosysJob, YosysPlan, YosysRun, YosysRunner, design::Design},
 };
 
 type Result<T> = std::result::Result<T, ExperimentError>;
@@ -80,22 +80,42 @@ impl<M: BenchmarkOut, R: BenchmarkOut> BenchmarkOut for ComparisonOutput<M, R> {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Getters)]
+#[getset(get = "pub")]
+pub struct ComparisonPlan {
+    baseline: YosysPlan,
+    optimized: YosysPlan,
+}
+
+impl ComparisonPlan {
+    /// The optimization callback may only modify the supplied job.
+    pub fn new(
+        design: &Design,
+        config: &SynthConfig,
+        optimize: impl FnOnce(&mut YosysJob) -> Result<()>,
+    ) -> Result<Self> {
+        let baseline = SynthFlow::job(design, config)?.compile()?;
+        let mut optimized = YosysJob::new(design.clone())?;
+        optimized.timings = true;
+        optimize(&mut optimized)?;
+        SynthFlow::append(&mut optimized, config)?;
+        Ok(Self {
+            baseline,
+            optimized: optimized.compile()?,
+        })
+    }
+}
+
 pub fn compare<M, R>(
     yosys: &Yosys,
-    design: &Design,
-    config: &SynthConfig,
+    plan: ComparisonPlan,
     context: &mut RunContext,
-    optimize: impl FnOnce(&mut YosysJob) -> Result<()>,
     parse: impl FnOnce(&YosysRun) -> Result<M>,
     reference: impl FnOnce(&mut RunContext) -> Result<R>,
 ) -> Result<ComparisonOutput<M, R>> {
     let runner = YosysRunner::new(yosys)?;
-    let baseline = runner.prepare(&SynthFlow::job(design, config)?, context)?;
-    let mut job = YosysJob::new(design.clone())?;
-    job.timings = true;
-    optimize(&mut job)?;
-    SynthFlow::append(&mut job, config)?;
-    let optimized = runner.prepare(&job, context)?;
+    let baseline = runner.materialize(plan.baseline, context)?;
+    let optimized = runner.materialize(plan.optimized, context)?;
     let optimized_output = measure(&runner, &optimized, "optimized", context, |run| {
         Ok(OptimizedMeasurements {
             optimization: parse(run)?,

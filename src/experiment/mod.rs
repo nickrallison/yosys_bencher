@@ -72,7 +72,7 @@ pub type ReportFor<S> = RunReport<
 >;
 
 impl<S: Suite> Experiment<S> {
-    pub fn new(revs: RevisionSelection, suite: S, output_dir: PathBuf) -> Self {
+    pub const fn new(revs: RevisionSelection, suite: S, output_dir: PathBuf) -> Self {
         Self {
             revs,
             suite,
@@ -95,8 +95,8 @@ impl<S: Suite> Experiment<S> {
         previous: Option<&DefinitionFor<S>>,
     ) -> Result<ReportFor<S>, ExperimentError> {
         check_label(self.suite.name())?;
-        let session = self.suite.begin()?;
-        let mut definition = self.suite.definition(&session)?;
+        let (definition_data, session) = self.suite.begin()?;
+        let mut definition = self.suite.definition(&definition_data)?;
         if let Some(previous) = previous {
             let next = definition.next_version(previous);
             if definition.compare(previous) == CmpSuite::Incompatible {

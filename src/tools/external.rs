@@ -18,7 +18,7 @@ impl ExecutableId {
 }
 
 impl ExternalTool {
-    pub fn identity(&self) -> std::io::Result<ExecutableId> {
+    pub fn read_identity(&self) -> std::io::Result<ExecutableId> {
         Ok(ExecutableId::from_bytes(&fs::read(super::executable(
             &self.executable,
         )?)?))

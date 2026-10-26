@@ -1,5 +1,8 @@
 use crate::{
-    benchmarks::synth::{CellLibrary, SynthConfig, comparison::compare},
+    benchmarks::synth::{
+        CellLibrary, SynthConfig,
+        comparison::{ComparisonPlan, compare},
+    },
     experiment::{BenchmarkIn, ExperimentError, Procedure, RunContext, Suite},
     tools::yosys::Yosys,
 };
@@ -117,22 +120,23 @@ impl Procedure for McmProcedure {
         context: &mut RunContext,
     ) -> Result<McmOutput> {
         input.validate()?;
-        tools.paper.validate_identity(&input.paper_identity)?;
+        tools
+            .paper
+            .verify_executable_identity(&input.paper_identity)?;
         let design = design::build(input)?;
+        let plan = ComparisonPlan::new(&design, &input.synthesis, |job| {
+            job.stage_with_statistics(
+                "mcm",
+                vec![format!(
+                    "mcm -depth {} -search_budget {}",
+                    input.options.max_depth, input.options.search_budget,
+                )],
+            )
+        })?;
         compare(
             &tools.yosys,
-            &design,
-            &input.synthesis,
+            plan,
             context,
-            |job| {
-                job.stage_with_statistics(
-                    "mcm",
-                    vec![format!(
-                        "mcm -depth {} -search_budget {}",
-                        input.options.max_depth, input.options.search_budget,
-                    )],
-                )
-            },
             McmMeasurements::parse_run,
             |context| tools.paper.reference(input, context),
         )
@@ -165,6 +169,7 @@ impl McmSuite {
 
 impl Suite for McmSuite {
     type Tool = Yosys;
+    type DefinitionData = PaperToolId;
     type Session = Rc<PaperSession>;
     type Procedure = McmProcedure;
 
@@ -174,8 +179,7 @@ impl Suite for McmSuite {
     fn procedure(&self) -> &McmProcedure {
         &self.procedure
     }
-    fn inputs(&self, session: &Rc<PaperSession>) -> Result<Vec<McmInput>> {
-        let identity = session.identity();
+    fn inputs(&self, identity: &PaperToolId) -> Result<Vec<McmInput>> {
         Ok(self
             .coefficient_sets
             .generate()?
@@ -189,8 +193,9 @@ impl Suite for McmSuite {
             })
             .collect())
     }
-    fn begin(&self) -> Result<Rc<PaperSession>> {
-        Ok(Rc::new(PaperSession::new(&self.paper)?))
+    fn begin(&self) -> Result<(PaperToolId, Rc<PaperSession>)> {
+        let session = Rc::new(PaperSession::new(&self.paper)?);
+        Ok((session.identity(), session))
     }
     fn tools(&self, tool: &Yosys, session: &Rc<PaperSession>) -> Result<McmTools> {
         Ok(McmTools {
