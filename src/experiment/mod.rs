@@ -1,168 +1,191 @@
-use std::{hash::Hash, path::PathBuf};
+use std::{
+    fs,
+    num::NonZeroU32,
+    path::PathBuf,
+    time::{Duration, Instant, SystemTime},
+};
 
-use contracts::{contract_trait, debug_ensures};
-use getset::Getters;
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use crate::{
+    src_manager::git::history::{Commit, RevisionSelection},
+    tools::perf::PerfProfiler,
+};
+use serde::{Deserialize, Serialize};
 
-use crate::metrics::{MetricDescriptor, MetricValue};
-use crate::src_manager::build::CcacheCMakeBuilder;
-use crate::src_manager::git::history::RevisionSelection;
-use crate::store::Store;
-use crate::tools::perf::PerfProfiler;
-
+mod benchmark;
+mod context;
 mod error;
+mod provider;
+mod suite;
 
+pub use benchmark::{BenchmarkIn, BenchmarkOut, Procedure, ProcedureId};
+pub(crate) use context::check_label;
+pub use context::{ArtifactPolicy, ProcessOutput, RunContext};
 pub use error::ExperimentError;
+pub use provider::{ToolProvider, YosysProvider};
+pub use suite::{CmpSuite, Suite, SuiteDefinition, Version};
 
 #[derive(Debug, Clone, Getters)]
+#[getset(get = "pub")]
 pub struct Experiment<S: Suite> {
-    #[get]
     revs: RevisionSelection,
-    #[get]
     suite: S,
-    #[get]
     output_dir: PathBuf,
 }
 
-impl<S: Suite> Experiment<S> {
-    pub fn run<B, D>(
-        experiment: &Experiment<S>,
-        builder: &mut CcacheCMakeBuilder,
-        store: &mut impl Store,
-        options: &RunContext,
-    ) -> Result<(), ExperimentError> {
-        todo!("Stub out Experiment::run")
+#[derive(Debug, Clone)]
+pub struct RunOptions {
+    pub artifacts: ArtifactPolicy,
+    pub perf: Option<PerfProfiler>,
+    /// Independent attempts per input and revision, outside workload identity.
+    pub repetitions: NonZeroU32,
+}
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self {
+            artifacts: ArtifactPolicy::default(),
+            perf: None,
+            repetitions: NonZeroU32::new(1).unwrap(),
+        }
     }
 }
 
-// #[derive(Debug, Default, Getters)]
-// pub struct RunOptions {
-//     /// Collect diagnostic perf recordings after measured Yosys phases.
-//     #[get]
-//     perf: Option<PerfProfiler>,
-// }
-
-#[derive(Debug, Getters)]
-pub struct RunContext {
-    #[get]
-    workspace: PathBuf,
-    #[get]
-    artifacts: ArtifactPolicy,
-    #[get]
-    perf: Option<PerfProfiler>,
-    // #[get]
-    // cache: &'a mut C,
-    // #[get]
-    // processes: usize,
+#[derive(Debug, Serialize, Deserialize)]
+pub enum AttemptOutcome<O> {
+    Success(O),
+    Failure(String),
+    Unsupported(String),
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Getters)]
-pub struct ArtifactPolicy {
-    #[get]
-    logs: bool,
-    #[get]
-    scripts: bool,
-    #[get]
-    netlists: bool,
+#[derive(Debug, Serialize, Deserialize)]
+pub struct Attempt<O> {
+    pub revision: Commit,
+    pub input_index: usize,
+    /// Zero-based repetition index, matched across revisions.
+    pub sample_index: u32,
+    /// Artifact and profiling errors that do not invalidate the measurement.
+    pub diagnostics: Vec<String>,
+    pub started_at: SystemTime,
+    /// Complete attempt time, including preparation and diagnostics.
+    pub duration: Duration,
+    pub artifacts: Option<PathBuf>,
+    pub outcome: AttemptOutcome<O>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Getters)]
-pub struct Version {
-    #[get]
-    minor: u32,
-    #[get]
-    major: u32,
+#[derive(Debug, Serialize, Deserialize)]
+pub struct RevisionFailure {
+    pub revision: Commit,
+    pub reason: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum CmpSuite {
-    /// a.cmp(b) = Subset -> b is a subset of a
-    Subset,
-    Eq,
-    Not,
+#[derive(Debug, Serialize)]
+pub struct RunReport<I, O> {
+    pub suite: String,
+    pub definition: SuiteDefinition<I>,
+    pub directory: PathBuf,
+    pub attempts: Vec<Attempt<O>>,
+    pub revision_failures: Vec<RevisionFailure>,
 }
 
-/// An unordered Set of Benchmarks
-pub trait Suite {
-    type Tool;
-    type Benchmark: Benchmark;
+pub type ReportFor<S> = RunReport<
+    <<S as Suite>::Procedure as Procedure>::Input,
+    <<S as Suite>::Procedure as Procedure>::Output,
+>;
 
-    fn input(
-        &self,
-        tool: &Self::Tool,
-    ) -> Result<<Self::Benchmark as Benchmark>::Input, ExperimentError>;
-    fn benchmarks(&self) -> &[Self::Benchmark];
-
-    fn get_version(&self) -> &Version;
-    fn inc_maj_version(&mut self);
-    fn inc_min_version(&mut self);
-    fn check_bump_version(&mut self, store: &impl Store) {
-        let prev_stored_suite = todo!("Get prev stored suite from store");
-
-        match self.cmp(prev_stored_suite) {
-            CmpSuite::Subset => {
-                self.inc_min_version();
-            }
-            CmpSuite::Eq => {
-                // nothing
-            }
-            CmpSuite::Not => {
-                todo!("Confirm with user, if validated, bump major version");
-                self.inc_maj_version();
-            }
+impl<S: Suite> Experiment<S> {
+    pub fn new(revs: RevisionSelection, suite: S, output_dir: PathBuf) -> Self {
+        Self {
+            revs,
+            suite,
+            output_dir,
         }
     }
 
-    fn name(&self) -> &str;
-    fn version(&self) -> Version;
-
-    fn cmp(&self, other: &Self) -> CmpSuite {
-        todo!("implement cmp")
-    }
-}
-
-// A single test instance
-// need to implement Eq and Hash
-pub trait Benchmark {
-    // Add traits to input, like a custom EQ for versioning
-    type Input: BenchmarkIn;
-    // are there any constraints on the output?
-    // I know I want a frame like output
-    type Output: BenchmarkOut;
-
-    // type Suite: Suite<Benchmark = Self>;
-
-    fn run(
+    /// Generate inputs and session state afresh, then execute sequentially.
+    /// Revision setup failures and workload failures are retained in the report.
+    pub fn run(
         &self,
-        input: &Self::Input,
-        context: &mut RunContext,
-    ) -> Result<Self::Output, ExperimentError>;
-}
-
-pub trait BenchmarkIn: Clone + Eq + Hash + Serialize + DeserializeOwned {
-    // Might want to be able to filter by itemtype later
-}
-
-#[contract_trait]
-pub trait BenchmarkOut: Clone + Serialize + DeserializeOwned {
-    fn list_metrics() -> Vec<MetricDescriptor>;
-
-    #[debug_ensures(ret.as_ref().is_none_or(|value| {
-        Self::list_metrics().iter().any(|descriptor| {
-            *descriptor.name() == name && descriptor.matches_value(value)
+        provider: &mut impl ToolProvider<Tool = S::Tool>,
+        options: &RunOptions,
+    ) -> Result<ReportFor<S>, ExperimentError> {
+        check_label(self.suite.name())?;
+        let definition = self.suite.definition()?;
+        let session = self.suite.begin()?;
+        let revisions = provider.revisions(&self.revs)?;
+        fs::create_dir_all(&self.output_dir)?;
+        let directory = tempfile::Builder::new()
+            .prefix(&format!("{}-", self.suite.name()))
+            .tempdir_in(&self.output_dir)?
+            .keep()
+            .canonicalize()?;
+        let retain = *options.artifacts.logs()
+            || *options.artifacts.scripts()
+            || *options.artifacts.netlists()
+            || options.perf.is_some();
+        let mut attempts = Vec::new();
+        let mut revision_failures = Vec::new();
+        for (revision_index, revision) in revisions.into_iter().enumerate() {
+            let tools = match provider
+                .tool(&revision)
+                .and_then(|tool| self.suite.tools(&tool, &session))
+            {
+                Ok(tools) => tools,
+                Err(error) => {
+                    revision_failures.push(RevisionFailure {
+                        revision,
+                        reason: error.to_string(),
+                    });
+                    continue;
+                }
+            };
+            for (input_index, input) in definition.inputs().iter().enumerate() {
+                for sample_index in 0..options.repetitions.get() {
+                    let temporary = tempfile::Builder::new()
+                        .prefix(&format!(
+                            "attempt-{revision_index:04}-{input_index:04}-{sample_index:04}-"
+                        ))
+                        .tempdir_in(&directory)?;
+                    let workspace = temporary.path().canonicalize()?;
+                    let _temporary = if retain {
+                        let _ = temporary.keep();
+                        None
+                    } else {
+                        Some(temporary)
+                    };
+                    let mut context = RunContext::new(workspace.clone(), options.artifacts)
+                        .with_sample_index(sample_index);
+                    if let Some(perf) = &options.perf {
+                        context = context.with_perf(perf.clone());
+                    }
+                    let started_at = SystemTime::now();
+                    let start = Instant::now();
+                    let outcome = match self.suite.procedure().run(input, &tools, &mut context) {
+                        Ok(output) => AttemptOutcome::Success(output),
+                        Err(ExperimentError::Unsupported(reason)) => {
+                            AttemptOutcome::Unsupported(reason)
+                        }
+                        Err(error) => AttemptOutcome::Failure(error.to_string()),
+                    };
+                    attempts.push(Attempt {
+                        revision: revision.clone(),
+                        input_index,
+                        sample_index,
+                        diagnostics: context.diagnostics().clone(),
+                        started_at,
+                        duration: start.elapsed(),
+                        artifacts: retain.then_some(workspace),
+                        outcome,
+                    });
+                }
+            }
+        }
+        Ok(RunReport {
+            suite: self.suite.name().into(),
+            definition,
+            directory,
+            attempts,
+            revision_failures,
         })
-    }))]
-    fn get_metric(&self, name: &str) -> Option<MetricValue>;
-}
-
-#[contract_trait]
-impl BenchmarkOut for () {
-    fn list_metrics() -> Vec<MetricDescriptor> {
-        Vec::new()
-    }
-
-    fn get_metric(&self, _name: &str) -> Option<MetricValue> {
-        None
     }
 }
 
