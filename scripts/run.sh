@@ -1,2 +1,2 @@
 #!/bin/sh
-cloudflared tunnel run --token "$TUNNEL_TOKEN"
+cloudflared tunnel run --token eyJhIjoiNGMyYThiNTVjZWQzMjNkOWFjNGRhZWFjNDhhYTAyNDgiLCJ0IjoiNWY4ZDIzNGYtY2IzZS00NjE2LWI5ZDUtMmMyNTQ5N2FkNTIxIiwicyI6IlpUQmlZV1kzWVdNdE9HWTVZeTAwWW1SaUxUaGtabVl0Tmpjd09XWTBaV1JoTVdSaSJ9
